@@ -1,0 +1,22 @@
+{
+  "name": "corrida-maluca",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Corrida antigravidade em Three.js com salas online",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch-path=server.js server.js",
+    "check": "for f in *.js tools/*.mjs tests/*.mjs; do [ \"$f\" = three.min.js ] || node --check \"$f\" || exit 1; done",
+    "validate:tracks": "node tools/validate-tracks.mjs",
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "ci": "npm run check && npm run validate:tracks && npm test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

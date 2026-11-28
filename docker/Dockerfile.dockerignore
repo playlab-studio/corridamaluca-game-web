@@ -1,0 +1,14 @@
+# Usado automaticamente pelo BuildKit para docker/Dockerfile (contexto = raiz do repositório).
+# tests/ e tools/ ficam de fora daqui porque o estágio "test" precisa deles;
+# a imagem final copia só a lista explícita do Dockerfile.
+node_modules
+npm-debug.log
+.git
+.github
+.claude
+.mcp.json
+*.md
+LEIAME.txt
+docker
+.env
+.env.*

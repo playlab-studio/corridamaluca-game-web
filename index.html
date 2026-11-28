@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Corrida Maluca</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet">
+<style>
+  :root { --f: 'Russo One', system-ui, sans-serif; --acc: #ffcf3f; --hot: #ff4d6d; --cool: #3de0ff; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1630; font-family: var(--f); color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas#c { display: block; width: 100vw; height: 100vh; outline: none; }
+  .hidden { display: none !important; }
+  .shadowed { text-shadow: 0 3px 0 rgba(0,0,0,.45), 0 0 14px rgba(0,0,0,.35); }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #lapBox { position: absolute; top: 16px; left: 18px; }
+  #lap { font-size: 30px; letter-spacing: 1px; }
+  #time { font-size: 20px; opacity: .92; margin-top: 2px; }
+  #posBox { position: absolute; top: 8px; right: 22px; text-align: right; line-height: 1; }
+  #posNum { font-size: 84px; color: var(--acc); -webkit-text-stroke: 3px #3a2600; paint-order: stroke fill; }
+  #posTot { font-size: 30px; opacity: .9; }
+  #itemBox { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: 92px; height: 92px; border-radius: 22px;
+    background: rgba(10,20,45,.55); border: 4px solid rgba(255,255,255,.85); display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 0 rgba(0,0,0,.3); }
+  #itemIcon { font-size: 50px; line-height: 1; }
+  #itemCount { position: absolute; right: 6px; bottom: 2px; font-size: 18px; }
+  #speedBox { position: absolute; right: 22px; bottom: 18px; text-align: right; }
+  #speed { font-size: 46px; line-height: 1; }
+  #speedUnit { font-size: 16px; opacity: .8; }
+  #driftBar { width: 150px; height: 10px; border-radius: 6px; background: rgba(0,0,0,.4); margin: 8px 0 0 auto; overflow: hidden; }
+  #driftFill { height: 100%; width: 0%; background: var(--cool); transition: background .15s; }
+  #mini { position: absolute; left: 14px; bottom: 14px; width: 170px; height: 170px; border-radius: 16px; background: rgba(10,20,45,.45); }
+  #msg { position: absolute; top: 34%; left: 0; right: 0; text-align: center; font-size: 64px; color: #fff; opacity: 0; transform: scale(.8); transition: opacity .2s, transform .2s; }
+  #msg.show { opacity: 1; transform: scale(1); }
+  #wrong { position: absolute; top: 22%; left: 0; right: 0; text-align: center; font-size: 34px; color: var(--hot); }
+  #boostfx { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(255,160,60,.28) 100%); }
+
+  /* Panels */
+  .panel { position: fixed; inset: 0; overflow-y: auto; padding: 16px 0; display: flex; align-items: safe center; justify-content: center; background: radial-gradient(ellipse at center, rgba(8,16,40,.35), rgba(8,16,40,.8)); }
+  .card { background: rgba(14,24,56,.88); border: 3px solid rgba(255,255,255,.2); border-radius: 26px; padding: 28px 34px; max-width: 560px; width: calc(100% - 32px); text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  h1 { margin: 0; font-size: clamp(42px, 9vw, 74px); line-height: .95; letter-spacing: 2px; font-weight: 400;
+       background: linear-gradient(180deg, #fff 0%, #ffe07a 45%, #ff8a3d 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+       filter: drop-shadow(0 4px 0 #6b1f00) drop-shadow(0 0 24px rgba(255,140,60,.45)); }
+  .tag { margin: 10px 0 22px; color: #bfe9ff; font-size: 16px; letter-spacing: .5px; }
+  .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 14px; }
+  button { font-family: var(--f); font-size: 18px; color: #fff; border: 0; border-radius: 14px; padding: 12px 18px; cursor: pointer; background: #2a3a70; box-shadow: 0 5px 0 #121b3a; transition: transform .08s; }
+  button:active { transform: translateY(3px); box-shadow: 0 2px 0 #121b3a; }
+  button.sel { background: #3de0ff; color: #08203a; box-shadow: 0 5px 0 #157a8f; }
+  button.go { font-size: 26px; padding: 14px 44px; background: linear-gradient(180deg,#ff7a3d,#ff3d6e); box-shadow: 0 6px 0 #8a1636; }
+  .help { margin-top: 20px; font-family: system-ui, sans-serif; font-size: 13.5px; line-height: 1.6; color: #cfe0ff; text-align: left; background: rgba(0,0,0,.25); border-radius: 14px; padding: 12px 16px; }
+  .help b { font-family: var(--f); font-weight: 400; color: #fff; }
+  kbd { font-family: var(--f); background: rgba(255,255,255,.14); border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 18px; font-size: 18px; }
+  td { padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,.1); text-align: left; }
+  td:last-child { text-align: right; font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  tr.me td { color: var(--acc); }
+  button:disabled { opacity: .5; cursor: default; }
+  .field { font-family: var(--f); font-size: 18px; color: #fff; background: rgba(0,0,0,.3); border: 2px solid rgba(255,255,255,.25); border-radius: 14px;
+    padding: 11px 16px; outline: none; width: 260px; max-width: 100%; text-align: center; user-select: text; -webkit-user-select: text; }
+  .field:focus { border-color: var(--cool); }
+  .field.code { width: 130px; letter-spacing: 4px; text-transform: uppercase; }
+  .online { margin-top: 6px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.12); }
+  .olTitle { color: var(--cool); font-size: 15px; letter-spacing: 2px; margin-bottom: 10px; }
+  .msgLine { min-height: 20px; font-family: system-ui, sans-serif; font-size: 14px; color: #ffd27a; margin-bottom: 4px; word-break: break-all; }
+  #roomCode { font-size: 64px; letter-spacing: 12px; color: var(--acc); margin-bottom: 10px; -webkit-text-stroke: 2px #3a2600; paint-order: stroke fill; }
+  #plist { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; text-align: left; margin-bottom: 14px; }
+  .pl { font-size: 16px; padding: 6px 10px; border-radius: 10px; background: rgba(255,255,255,.06); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl.me { color: var(--acc); }
+  .chk { display: block; font-family: system-ui, sans-serif; font-size: 14px; color: #cfe0ff; margin-bottom: 14px; cursor: pointer; }
+  @media (max-width: 480px) { #plist { grid-template-columns: 1fr; } #roomCode { font-size: 48px; } }
+  .trackRow { gap: 8px; margin-bottom: 6px; }
+  .kartRow { gap: 8px; margin-bottom: 6px; }
+  .kartBtn { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 114px; padding: 4px 4px 8px; font-size: 14px; }
+  .kartBtn canvas { display: block; width: 104px; height: 66px; }
+  @media (max-width: 560px) { .kartRow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .kartBtn { width: auto; } }
+  .colorRow { gap: 8px; margin-bottom: 18px; }
+  .colorBtn { position: relative; width: 38px; height: 38px; padding: 0; border-radius: 50%; background: var(--c); border: 3px solid rgba(255,255,255,.25); }
+  .colorBtn::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--a); box-shadow: 0 0 0 2px rgba(0,0,0,.25); }
+  .colorBtn.sel { background: var(--c); border-color: var(--acc); transform: scale(1.14); box-shadow: 0 5px 0 #121b3a, 0 0 14px rgba(255,207,63,.6); }
+  .colorBtn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+  .colorBtn:disabled::before { content: ''; position: absolute; z-index: 1; left: 50%; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: #fff; border-radius: 2px; transform: rotate(45deg); }
+  .trackRow button { font-size: 15px; padding: 10px 12px; }
+  .trackDesc, .kartDesc { min-height: 18px; font-family: system-ui, sans-serif; font-size: 13px; color: #bfe9ff; margin-bottom: 12px; }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -1px; margin-right: 8px; border: 2px solid rgba(255,255,255,.6); }
+
+  /* Touch */
+  #touch { position: fixed; inset: 0; pointer-events: none; }
+  #touch .tb { position: absolute; pointer-events: auto; width: 84px; height: 84px; border-radius: 50%; background: rgba(255,255,255,.16); border: 3px solid rgba(255,255,255,.45);
+    display: flex; align-items: center; justify-content: center; font-size: 15px; color: #fff; touch-action: none; }
+  #touch .tb.on { background: rgba(61,224,255,.45); }
+  #tLeft { left: 18px; bottom: 26px; font-size: 34px !important; }
+  #tRight { left: 116px; bottom: 26px; font-size: 34px !important; }
+  #tDrift { right: 18px; bottom: 26px; width: 96px !important; height: 96px !important; }
+  #tItem { right: 126px; bottom: 60px; }
+  #tBrake { right: 40px; bottom: 136px; width: 64px !important; height: 64px !important; font-size: 13px !important; }
+  #tPause { right: 14px; top: 120px; width: 48px !important; height: 48px !important; font-size: 18px !important; }
+  body.touch #mini { bottom: auto; top: 120px; width: 120px; height: 120px; }
+  body.touch #speedBox { bottom: auto; top: 112px; right: 74px; }
+  body.touch #speed { font-size: 30px; }
+  @media (max-height: 520px) {
+    .card { padding: 14px 22px; margin: auto; } h1 { font-size: 40px; } .tag { margin: 6px 0 10px; font-size: 14px; }
+    .help { margin-top: 8px; font-size: 12px; line-height: 1.45; } button.go { font-size: 22px; padding: 10px 34px; }
+    .row { margin-bottom: 8px; }
+  }
+  @media (max-width: 640px) {
+    #posNum { font-size: 60px; } #lap { font-size: 22px; } #time { font-size: 16px; }
+    #itemBox { width: 72px; height: 72px; } #itemIcon { font-size: 38px; }
+    #msg { font-size: 44px; }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "./three.min.js" } }</script>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<div id="boostfx"></div>
+
+<div id="hud" class="hidden">
+  <div id="lapBox" class="shadowed"><div id="lap">VOLTA 1/3</div><div id="time">0:00.00</div></div>
+  <div id="itemBox"><span id="itemIcon"></span><span id="itemCount" class="shadowed"></span></div>
+  <div id="posBox" class="shadowed"><span id="posNum">8º</span><span id="posTot">/8</span></div>
+  <div id="speedBox" class="shadowed"><span id="speed">0</span> <span id="speedUnit">km/h</span><div id="driftBar"><div id="driftFill"></div></div></div>
+  <canvas id="mini" width="340" height="340"></canvas>
+  <div id="wrong" class="shadowed hidden">⟲ DIREÇÃO ERRADA</div>
+  <div id="msg" class="shadowed"></div>
+</div>
+
+<div id="touch" class="hidden">
+  <div class="tb" id="tLeft">◀</div>
+  <div class="tb" id="tRight">▶</div>
+  <div class="tb" id="tDrift">DRIFT</div>
+  <div class="tb" id="tItem">ITEM</div>
+  <div class="tb" id="tBrake">FREIO</div>
+  <div class="tb" id="tPause">❚❚</div>
+</div>
+
+<div id="menu" class="panel">
+  <div class="card">
+    <h1>CORRIDA<br>MALUCA</h1>
+    <div class="tag">Corrida antigravidade numa pista gigante nas nuvens</div>
+    <div class="row"><input id="nameIn" class="field" maxlength="16" placeholder="Seu nome" autocomplete="nickname" spellcheck="false"></div>
+    <div class="garage">
+      <div class="row kartRow"></div>
+      <div class="kartDesc"></div>
+      <div class="row colorRow"></div>
+    </div>
+    <div class="row trackRow"></div>
+    <div class="trackDesc"></div>
+    <div class="row ccRow">
+      <button data-cc="100">100cc</button>
+      <button data-cc="150" class="sel">150cc</button>
+      <button data-cc="200">200cc</button>
+    </div>
+    <div class="row"><button class="go" id="startBtn">CORRER SOLO</button></div>
+    <!-- escondido até o servidor confirmar ONLINE_ENABLED=true (/config.json) -->
+    <div id="onlineBox" class="online hidden">
+      <div class="olTitle">🌐 ONLINE</div>
+      <div class="row">
+        <button id="createBtn">Criar sala</button>
+        <input id="codeIn" class="field code" maxlength="4" placeholder="CÓDIGO" autocomplete="off" spellcheck="false" autocapitalize="characters">
+        <button id="joinBtn">Entrar</button>
+      </div>
+      <div id="menuMsg" class="msgLine"></div>
+    </div>
+    <div class="help">
+      <b>Teclado:</b> <kbd>↑</kbd>/<kbd>W</kbd> acelera · <kbd>↓</kbd>/<kbd>S</kbd> freia · <kbd>←</kbd><kbd>→</kbd>/<kbd>A</kbd><kbd>D</kbd> vira ·
+      <kbd>Espaço</kbd>/<kbd>Shift</kbd> pula e derrapa · <kbd>E</kbd>/<kbd>X</kbd> usa item · <kbd>P</kbd> pausa · <kbd>M</kbd> som<br>
+      <b>Controle:</b> <kbd>A</kbd>/<kbd>RT</kbd> acelera · <kbd>B</kbd>/<kbd>LT</kbd> freia · <kbd>RB</kbd> derrapa · <kbd>LB</kbd>/<kbd>X</kbd> item<br>
+      <b>Celular:</b> acelera sozinho; botões na tela.<br>
+      <b>Dica:</b> segure a derrapagem numa curva até as faíscas ficarem <span style="color:#3de0ff">azuis</span> →
+      <span style="color:#ff9a1f">laranjas</span> → <span style="color:#d16bff">roxas</span> e solte pra ganhar turbo.
+    </div>
+  </div>
+</div>
+
+<div id="lobby" class="panel hidden">
+  <div class="card">
+    <div class="tag" style="margin:0 0 4px">CÓDIGO DA SALA</div>
+    <div id="roomCode">----</div>
+    <div class="row"><button id="copyBtn">📋 Copiar link de convite</button></div>
+    <div id="lobbyCount" class="tag" style="margin:4px 0 8px"></div>
+    <div id="plist"></div>
+    <div id="lobbyOpts" class="tag" style="margin:0 0 12px"></div>
+    <div class="garage">
+      <div class="row kartRow"></div>
+      <div class="kartDesc"></div>
+      <div class="row colorRow"></div>
+    </div>
+    <div id="hostOpts">
+      <div class="row trackRow"></div>
+      <div class="trackDesc"></div>
+      <div class="row ccRow">
+        <button data-cc="100">100cc</button>
+        <button data-cc="150" class="sel">150cc</button>
+        <button data-cc="200">200cc</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="botsChk" checked> Completar as vagas com bots</label>
+    </div>
+    <div class="row"><button class="go" id="lobbyStart">COMEÇAR!</button></div>
+    <div id="lobbyWait" class="msgLine"></div>
+    <div id="lobbyMsg" class="msgLine"></div>
+    <div class="row" style="margin-top:8px"><button id="leaveBtn">Sair da sala</button></div>
+  </div>
+</div>
+
+<div id="pause" class="panel hidden">
+  <div class="card">
+    <h1 style="font-size:52px">PAUSA</h1>
+    <div class="row" style="margin-top:22px">
+      <button class="go" id="resumeBtn">Continuar</button>
+    </div>
+    <div class="row">
+      <button id="restartBtn">Reiniciar</button>
+      <button id="menuBtn">Menu</button>
+    </div>
+  </div>
+</div>
+
+<div id="results" class="panel hidden">
+  <div class="card">
+    <h1 style="font-size:50px" id="resTitle">CHEGADA!</h1>
+    <table id="resTable"></table>
+    <div class="row">
+      <button class="go" id="againBtn">Correr de novo</button>
+      <button id="menuBtn2">Menu</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./game.js"></script>
+</body>
+</html>

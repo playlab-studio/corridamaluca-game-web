@@ -1,0 +1,79 @@
+# Corrida Maluca com Docker Compose. Rode a partir da raiz do repositório:
+#
+#   docker compose -f docker/compose.yaml up -d --build          produção em http://localhost:8000
+#   docker compose -f docker/compose.yaml --profile dev up dev   dev com hot reload em http://localhost:8001
+#   docker compose -f docker/compose.yaml --profile test run --rm test   roda o npm run ci no container
+#
+# Variáveis (no shell ou num docker/.env): PORT, DEV_PORT, ONLINE_ENABLED, SIM_LAG_MS, SIM_JITTER_MS, SIM_STALL_MS.
+# ONLINE_ENABLED=true libera as salas online; sem ela o jogo fica só no modo solo.
+name: corrida-maluca
+
+x-hardening: &hardening
+  init: true                      # PID 1 repassa SIGTERM e recolhe zumbis (o server.js fecha as salas no SIGTERM)
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  # Produção: imagem final, sistema de arquivos só leitura, sem capabilities, com limite de recursos
+  app:
+    <<: *hardening
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: runtime
+    image: corrida-maluca:latest
+    ports: ["${PORT:-8000}:8000"]
+    environment:
+      ONLINE_ENABLED: ${ONLINE_ENABLED:-false}
+      SIM_LAG_MS: ${SIM_LAG_MS:-0}
+      SIM_JITTER_MS: ${SIM_JITTER_MS:-0}
+      SIM_STALL_MS: ${SIM_STALL_MS:-0}
+    read_only: true               # o servidor só lê arquivos (serve tudo da memória em produção)
+    restart: unless-stopped
+    stop_grace_period: 10s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/healthz"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
+  # Dev: código montado do host; NODE_ENV=development relê os arquivos a cada request (edita e dá F5)
+  # e o "npm run dev" reinicia o processo quando o server.js muda.
+  dev:
+    <<: *hardening
+    profiles: [dev]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: deps
+    image: corrida-maluca:deps
+    command: ["npm", "run", "dev"]
+    user: node
+    working_dir: /app
+    environment:
+      NODE_ENV: development
+      ONLINE_ENABLED: ${ONLINE_ENABLED:-false}
+      SIM_LAG_MS: ${SIM_LAG_MS:-0}
+      SIM_JITTER_MS: ${SIM_JITTER_MS:-0}
+      SIM_STALL_MS: ${SIM_STALL_MS:-0}
+    ports: ["${DEV_PORT:-8001}:8000"]
+    volumes:
+      - ..:/app:ro                # só leitura: o container não altera o seu código
+      - /app/node_modules         # mantém o node_modules da imagem (não o do host)
+
+  # Testes: o mesmo "npm run ci" do GitHub Actions (sintaxe, validador de pistas e protocolo)
+  test:
+    <<: *hardening
+    profiles: [test]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: test
+    image: corrida-maluca:test

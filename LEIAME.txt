@@ -1,0 +1,112 @@
+CORRIDA MALUCA
+==============
+
+Arquivos:
+  index.html    - página do jogo (HUD, menus, lobby, estilos)
+  game.js       - jogo: física dos karts, IA, itens, câmera, cenário, som, netcode
+  track.js      - gerador de pista (tartaruga 3D que fecha o circuito sozinha)
+  tracks.js     - as pistas: traçado, tema visual, boost pads e caixas
+  net.js        - cliente WebSocket + sincronização de relógio com o servidor
+  karts.js      - modelos de kart (Hot Rod, Raio, Buggy, Fórmula)
+  server.js     - servidor Node: arquivos estáticos + salas online (WebSocket)
+  three.min.js  - biblioteca Three.js (r187) já empacotada
+
+Como rodar (solo + online)
+--------------------------
+  npm install
+  npm start                        -> http://localhost:8000 (só solo)
+  ONLINE_ENABLED=true npm start    -> solo + salas online
+
+Variáveis de ambiente do servidor:
+  PORT=8000          porta HTTP/WebSocket
+  ONLINE_ENABLED=true  libera as salas online (sem isso, o menu mostra só o solo
+                     e o servidor recusa o WebSocket). Padrão: desligado.
+  NODE_ENV=production  arquivos ficam em memória (fora disso relê a cada F5)
+  SIM_LAG_MS=80      simula atraso de rede (teste do netcode)
+  SIM_JITTER_MS=40   soma jitter aleatório de até 40 ms
+  SIM_STALL_MS=200   de vez em quando trava 200 ms (rajada de Wi-Fi)
+
+No jogo, F3 (ou ?netdebug na URL) mostra ping, pacotes/s e buracos na rede.
+
+Com Docker:
+  docker compose -f docker/compose.yaml up -d --build      (produção, porta 8000)
+  docker compose -f docker/compose.yaml --profile dev up dev   (dev, porta 8001)
+  docker compose -f docker/compose.yaml --profile test run --rm test   (testes)
+  ou, sem compose: docker build -f docker/Dockerfile -t corrida-maluca . && docker run -p 8000:8000 corrida-maluca
+  Healthcheck em /healthz (retorna nº de salas e conexões).
+
+Só o modo solo, sem Node: qualquer servidor estático serve
+(python -m http.server 8000). Sem /config.json a parte online nem aparece.
+Dá pra hospedar o front num site estático e o servidor em outro lugar:
+  https://meusite/?server=wss://meu-servidor/ws
+
+Atrás de proxy/ingress, o WebSocket fica em /ws: libere o Upgrade
+(nginx: proxy_set_header Upgrade/Connection) e use HTTPS -> wss.
+
+Modo online
+-----------
+- Digite seu nome, clique "Criar sala" e passe o código de 4 letras
+  (ou o link de convite) pros amigos. Eles digitam o código e "Entrar".
+- Até 8 jogadores por sala; vagas restantes podem ser completadas com bots.
+- O anfitrião (👑) escolhe a cilindrada e começa a corrida. Se ele sair,
+  outro jogador vira anfitrião e assume os bots.
+
+Como o online evita input lag:
+- Cada jogador simula o próprio kart no próprio navegador: o controle
+  responde na hora, sem esperar o servidor.
+- Os outros karts chegam 30x por segundo e são projetados pra frente pela
+  idade do pacote (relógio sincronizado com o servidor), com correção
+  suave, então ficam onde realmente estão em vez de atrasados.
+- Largada e cronômetro usam o relógio do servidor: todos largam juntos
+  e os tempos batem entre as telas.
+- Quem decide se um orbe/óleo acertou é o navegador da vítima.
+- O servidor só repassa mensagens (não roda física) e valida que cada
+  cliente só envia o estado dos karts que são dele.
+
+Pistas
+------
+  ☁️ Ilhas nas Nuvens   - loop, espiral em volta da torre, giro 360°, cabeça pra baixo
+  🌌 Aurora Neon        - noite com aurora: loop duplo, morros, saca-rolha, S de parede
+  🌋 Vórtice do Vulcão  - Immelmann sobre a largada, espiral em volta do vulcão,
+                          giro duplo (720°), curva de cabeça pra baixo, morros
+  ❄️ Geleira Cristal    - chicane inclinada, loop, espiral subindo, queda livre,
+                          parede de 80°, giro na reta de volta
+
+No modo solo escolha a pista no menu (a demonstração ao fundo já mostra ela).
+Online, o anfitrião escolhe no lobby e todo mundo vê a escolha.
+
+Karts
+-----
+No menu (e no lobby) cada jogador escolhe o seu kart (🔥 Hot Rod, ⚡ Raio,
+🏜️ Buggy ou 🏁 Fórmula, com miniatura 3D girando) e a cor. Já vem um kart e
+uma cor pré-selecionados, e a escolha fica salva no navegador.
+Online, cada cor é de um jogador só: a que alguém já pegou aparece bloqueada.
+Os bots ficam com as cores que sobrarem.
+
+Criando/editando pistas (tracks.js)
+-----------------------------------
+Cada pista tem id, nome, tema (cores do céu, mar, ilhas, muretas...) e a
+lista "segs", trecho por trecho:
+  len   = comprimento
+  yaw   = curva em graus (+ esquerda, - direita)
+  pitch = sobe/desce em graus (360 = loop, 180 = meio loop)
+  roll  = gira a pista em volta do próprio eixo (360 = giro completo)
+  shift = desloca de lado (usado no loop pra ele não bater nele mesmo)
+  tag   = nome do trecho: helix ganha a peça central (torre/vulcão/cristal),
+          barrel/flip/inverted/cork ganham anéis, e pads/caixas usam as tags.
+Os dois trechos com "adjust: true" mudam de tamanho sozinhos para fechar o
+circuito; eles precisam apontar em direções diferentes (não paralelas).
+A orientação total precisa fechar: yaw somado em múltiplos de 360 e cada
+pitch/roll completo (meio loop + meio giro = virar 180°, como no Immelmann).
+Não combine pitch e roll no mesmo trecho: a pista não fecha.
+Pads e caixas: número (metros desde a largada) ou { tag, nth, off }.
+
+DESENVOLVIMENTO
+  npm run ci               sintaxe + validação das pistas + testes do protocolo (o mesmo do GitHub Actions)
+  npm run validate:tracks  valida fechamento, raio mínimo e auto-colisão de todas as pistas
+  Regras do projeto para devs e agentes de IA: AGENTS.md (Claude Code: CLAUDE.md + pasta .claude/)
+
+SALTOS E OBSTÁCULOS (por enquanto só no Vórtice do Vulcão)
+  - Salto sobre a lava: passe no pad largo antes da rampa (ou use derrapagem/turbo). Sem boost o kart não alcança o outro lado e volta antes do pad.
+  - Rochas fixas no trecho "rochas" e blocos de magma que vão e voltam: bater de frente quase para o kart.
+  - Configuração em tracks.js: "jumps" e "obstacles" (ver AGENTS.md). npm run validate:tracks confere tudo.

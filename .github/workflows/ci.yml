@@ -1,0 +1,36 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ci
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: testes dentro da imagem (estágio test)
+        run: docker build -f docker/Dockerfile --target test -t corrida-maluca:test . && docker run --rm corrida-maluca:test
+      - run: docker build -f docker/Dockerfile -t corrida-maluca:ci .
+      - name: smoke /healthz
+        run: |
+          docker run -d --name ok -p 8000:8000 --read-only --cap-drop ALL --security-opt no-new-privileges corrida-maluca:ci
+          for i in $(seq 1 20); do curl -fsS localhost:8000/healthz && exit 0; sleep 1; done
+          docker logs ok; exit 1
